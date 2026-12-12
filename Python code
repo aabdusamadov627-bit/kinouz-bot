@@ -1,0 +1,49 @@
+import os, json
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, filters, ContextTypes
+
+TOKEN = os.environ.get("BOT_TOKEN")
+ADMIN_ID = 8968831044
+DB_FILE = "movies.json"
+
+def load():
+    if os.path.exists(DB_FILE):
+        with open(DB_FILE) as f: return json.load(f)
+    return {}
+def save(d):
+    with open(DB_FILE, "w") as f: json.dump(d, f)
+
+movies = load()
+waiting = {}
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Salom! Kino kodini yozing 🎬\nMasalan: 1")
+
+async def handle(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    msg = update.message
+    # ADMIN video yuborsa
+    if uid == ADMIN_ID and msg.video:
+        waiting[uid] = msg.video.file_id
+        await msg.reply_text("Video qabul qilindi ✅\nEndi unga kod yozing. Masalan: 1")
+        return
+    # ADMIN kod yozsa
+    if uid == ADMIN_ID and uid in waiting and msg.text:
+        code = msg.text.strip()
+        movies[code] = waiting[uid]
+        save(movies)
+        del waiting[uid]
+        await msg.reply_text(f"Kino saqlandi ✅ Kod: {code}")
+        return
+    # ODAM kod yozsa
+    if msg.text:
+        code = msg.text.strip()
+        if code in movies:
+            await msg.reply_video(movies[code], caption=f"🎬 Kino kodi: {code}")
+        else:
+            await msg.reply_text("Bunday kod topilmadi 😔")
+
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(MessageHandler(filters.ALL, handle))
+app.run_polling()
